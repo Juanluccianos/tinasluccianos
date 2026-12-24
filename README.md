@@ -1,1 +1,1 @@
-# tinasluccianos
+# Temperatura de tinas
