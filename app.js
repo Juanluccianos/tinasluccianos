@@ -47,7 +47,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const esAdmin = () => S.user && S.user.rol === 'admin';
 const puedeCargar = () => S.user && !S.ro;
 const puedeVerificar = () => S.user && !S.ro && ['admin', 'calidad'].includes(S.user.rol);
-const puedeCorregir = () => esAdmin() && !S.ro;
+const puedeCorregir = () => puedeVerificar();   // toda Calidad (pedido del 24/12/2026)
 
 function toast(msg, error = false) {
   const t = $('#toast');
@@ -696,7 +696,7 @@ async function vistaVerificar(el, sigue) {
   conectarCorregir(el, D);
 }
 
-// ---- Correcciones: solo la Líder. Queda qué cambió, quién y por qué, y el registro vuelve a verificación ----
+// ---- Correcciones: Calidad y la Líder. Queda qué cambió, quién y por qué, y el registro vuelve a verificación ----
 function conectarCorregir(el, D) {
   $$('.t-una', el).forEach(x => x.onclick = () => x.classList.toggle('toda'));   // el detalle largo se lee completo al tocarlo
   $$('[data-corr]', el).forEach(b => b.onclick = () => { const id = b.dataset.id, tipo = b.dataset.corr;
@@ -881,7 +881,7 @@ async function vistaGuia(el) {
       <p><b>Sin señal</b> se puede seguir cargando: los registros quedan en el dispositivo y se envían solos.</p></div>
     <div class="panel panel-pad guia-txt"><h2 style="margin-bottom:10px">Calidad</h2>
       <p><b>Verificar.</b> Calidad revisa las tomas y las limpiezas. Si hubo un desvío, anota la acción correctiva.</p>
-      <p><b>Corregir.</b> Lo hace la Líder de Calidad. Queda guardado qué cambió, quién y por qué, y el registro vuelve a verificación.</p>
+      <p><b>Corregir.</b> Lo hace Calidad. Queda guardado qué cambió, quién y por qué, y el registro vuelve a verificación.</p>
       <p><b>Historial.</b> Todas las cargas y limpiezas, con búsqueda y descarga a Excel.</p>
       <p><b>Informe.</b> Arma el PDF para una auditoría, por fechas y por tina.</p>
       <p><b>Quién hizo cada cosa</b> sale del usuario con el que se ingresó: no hace falta escribir el nombre.</p></div></div>`;
