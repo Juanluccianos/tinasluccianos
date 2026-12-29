@@ -1147,3 +1147,8 @@ html, body { touch-action: manipulation; }
   .t-fechas { width: 100%; } .t-per, .t-una { white-space: normal; max-width: none; } .t-fechas .campo { flex: 1; display: block; } .t-fechas input { width: 100%; } .t-hoja header, .t-hoja dl, .t-cifras, .t-hoja section { padding-left: 16px; padding-right: 16px; } .t-pie .btn { flex: 1; }
 }
 @media (max-width: 420px) { .t-2 { grid-template-columns: 1fr; } }
+
+/* 1.1.0: deshacer un vaciado y anular una limpieza */
+.t-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-top: 8px; } .t-links .btn-link { min-height: 30px; margin: 0; color: var(--muted); }
+.t-form .t-okx:has(.nada) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .t-okx .nada.on { background: var(--ink, #15140f); color: var(--surface); border-color: var(--ink, #15140f); }
+@media (max-width: 460px) { .t-form .t-okx:has(.nada) { grid-template-columns: 1fr 1fr; } .t-okx .nada { grid-column: 1 / -1; } }

@@ -325,7 +325,10 @@ function aplicar(D, op) {
   const toma = (t, cid, n) => ({ id: t.id, carga: cid, tina: n, t: t.t, temp: t.temp, fuera: malT(t.temp), resp: t.resp || '', acc: t.acc || '', registro: yo, verif: null, cambios: [] });
   if (op.tipo === 'cargar') { if (D.tinas && !D.cargas.some(x => x.id === b.id)) D.cargas.push({ id: b.id, tina: b.tina, base: b.base, lote: b.lote, inicio: b.inicio, activa: true, registro: yo, fin: null, fin_por: '', fin_resp: '', cambios: [], tomas: [toma(b.toma, b.id, b.tina)] }); }
   else if (op.tipo === 'tomar') { if (c && !c.tomas.some(x => x.id === b.id)) { c.tomas.push(toma(b, c.id, c.tina)); c.tomas.sort((p, q) => p.t - q.t); } }
-  else if (op.tipo === 'vaciar') { if (c && c.activa) { Object.assign(c, { activa: false, fin: b.t, fin_por: yo, fin_resp: b.resp || '' }); const x = tina(c.tina); if (x) x.vaciada = Math.max(x.vaciada || 0, b.t); } }
+  else if (op.tipo === 'vaciar') { if (c && c.activa) { Object.assign(c, { activa: false, fin: b.t, fin_por: yo, fin_resp: b.resp || '' }); const x = tina(c.tina); if (x) { x.vaciada = Math.max(x.vaciada || 0, b.t); x.ultima = c; } } }
+  else if (op.tipo === 'deshacer') { const x = D.tinas && D.tinas.find(k => k.ultima?.id === op.ref), k = c || x?.ultima;
+    if (k && !k.activa) { if (!c) D.cargas.push(k); k.cambios = [...k.cambios, { por: yo, motivo: b.motivo, at: op.at, que: op.que }]; Object.assign(k, { activa: true, fin: null, fin_por: '', fin_resp: '' }); } if (x) x.ultima = null; }
+  else if (op.tipo === 'anular') { const l = D.limpiezas.find(k => k.id === op.ref); if (l && !l.anulada) Object.assign(l, { anulada: true, cambios: [...l.cambios, { por: yo, motivo: b.motivo, at: op.at, que: op.que }] }); const x = l && tina(l.tina); if (x && x.limpia === l.t) x.limpia = null; }
   else if (op.tipo === 'limpiar') { if (D.tinas && !D.limpiezas.some(x => x.id === b.id)) D.limpiezas.push({ id: b.id, tina: b.tina, t: b.t, ok: b.ok, obs: b.obs || '', registro: yo, verif: null, cambios: [] }); const x = tina(b.tina); if (x) x.limpia = Math.max(x.limpia || 0, b.t); }
   else if (op.tipo === 'uso') { const x = tina(op.ref); if (x) { x.fuera = b.fuera; x.motivo = b.motivo || ''; } }
   else if (op.tipo === 'verificar') for (const i of b.items) {
@@ -448,7 +451,7 @@ function shell(ruta) {
     </nav>`;
 }
 const pendTomas = (D) => D.cargas.filter(c => c.tomas.some(t => !t.verif));
-const pendLimp = (D) => D.limpiezas.filter(l => !l.verif);
+const pendLimp = (D) => D.limpiezas.filter(l => !l.verif && !l.anulada);
 const sucia = (x, D) => !x.fuera && x.vaciada && (x.limpia || 0) < x.vaciada && !D.cargas.some(c => c.activa && c.tina === x.n);
 function pintarContadores(D) {
   const c = { tarde: D.cargas.filter(x => x.activa && estado(x).tarde).length, sucias: D.tinas.filter(x => sucia(x, D)).length, verif: pendTomas(D).length + pendLimp(D).length };
@@ -545,7 +548,7 @@ async function vistaTinas(el, sigue) {
     <div class="kpis t-kpis">${kp('act', `de ${T.filter(x => !x.fuera).length} disponibles`, 'pista')}${kp('mal', n('mal') ? 'Informar al responsable' : 'Todo dentro', n('mal') ? 'alerta' : 'ok')}${kp('tarde', n('tarde') ? 'Tomar ahora' : 'Al día', n('tarde') ? 'aviso' : 'ok')}${kp('larga', n('larga') ? 'Vaciar' : 'Ninguna', n('larga') ? 'alerta' : 'ok')}${kp('sucias', n('sucias') ? 'Limpiar antes de cargar' : 'Todas limpias', n('sucias') ? 'aviso' : 'ok')}</div>
     <div class="t-tablero">${T.filter(x => !S.filtro || x.k[S.filtro]).map(x => tarjeta(x, ahora)).join('')}</div>`;
   $$('[data-f]', el).forEach(b => b.onclick = () => { S.filtro = S.filtro === b.dataset.f ? '' : b.dataset.f; router(); });
-  $$('[data-a]', el).forEach(b => b.onclick = () => { const x = T.find(y => y.n === b.dataset.n); ({ cargar: () => abrirCarga(x, D), tomar: () => abrirToma(x, D), vaciar: () => abrirVaciado(x, D), limpiar: () => { S.limp = { tina: x.n, ok: null, obs: '' }; location.hash = '#/limpieza'; }, fuera: () => abrirFuera(x), uso: () => { hacer({ tipo: 'uso', ref: x.n, m: 'PUT', p: '/api/tinas/' + x.n, b: { fuera: false }, txt: `Tina ${x.n} disponible` }); toast(`Tina ${x.n} disponible`); } })[b.dataset.a](); });
+  $$('[data-a]', el).forEach(b => b.onclick = () => { const x = T.find(y => y.n === b.dataset.n); ({ deshacer: () => abrirDeshacer(x), cargar: () => abrirCarga(x, D), tomar: () => abrirToma(x, D), vaciar: () => abrirVaciado(x, D), limpiar: () => { S.limp = { tina: x.n, ok: null, obs: '' }; location.hash = '#/limpieza'; }, fuera: () => abrirFuera(x), uso: () => { hacer({ tipo: 'uso', ref: x.n, m: 'PUT', p: '/api/tinas/' + x.n, b: { fuera: false }, txt: `Tina ${x.n} disponible` }); toast(`Tina ${x.n} disponible`); } })[b.dataset.a](); });
 }
 function tarjeta(x, ahora) {
   const cab = (b) => `<div class="t-cab"><h2>Tina ${x.n}</h2>${b}</div>`, bt = (a, t, c = '') => `<button type="button" class="btn ${c}" data-a="${a}" data-n="${x.n}">${t}</button>`, si = puedeCargar();
@@ -553,7 +556,7 @@ function tarjeta(x, ahora) {
     if (x.fuera) return `<article class="panel t-tina vacia">${cab('<span class="tag">Fuera de uso</span>')}<p class="t-nota">${esc(x.motivo) || 'Sin motivo anotado'}</p>${si ? `<div class="t-bot">${bt('uso', 'Volver a usar')}</div>` : ''}</article>`;
     return `<article class="panel t-tina vacia">${cab(x.k.sucias ? '<span class="t-et avi">Sin limpiar</span>' : '<span class="tag">Vacía</span>')}
       <p class="t-nota">${x.k.sucias ? `Se vació ${dia(x.vaciada) === dia(ahora) ? 'a las' : 'el'} ${cuando(x.vaciada)}` : x.limpia ? `Última limpieza: ${cuando(x.limpia)}` : 'Lista para cargar'}</p>
-      ${si ? `<div class="t-bot">${x.k.sucias ? bt('limpiar', 'Registrar limpieza', 'btn-acento') + bt('cargar', 'Cargar') : bt('cargar', 'Cargar tina', 'btn-acento')}</div><button type="button" class="btn-link small t-fuera" data-a="fuera" data-n="${x.n}">Marcar fuera de uso</button>` : ''}</article>`;
+      ${si ? `<div class="t-bot">${x.k.sucias ? bt('limpiar', 'Registrar limpieza', 'btn-acento') + bt('cargar', 'Cargar') : bt('cargar', 'Cargar tina', 'btn-acento')}</div><div class="t-links">${x.k.sucias && x.ultima && puedeCorregir() ? `<button type="button" class="btn-link small" data-a="deshacer" data-n="${x.n}">Deshacer vaciado</button>` : ''}<button type="button" class="btn-link small" data-a="fuera" data-n="${x.n}">Marcar fuera de uso</button></div>` : ''}</article>`;
   }
   const { c, e } = x, pc = Math.min(100, e.lleva / (LIM.horas * H) * 100);
   return `<article class="panel t-tina ${e.mal || e.larga ? 'mal' : e.tarde ? 'avi' : ''}">
@@ -634,6 +637,16 @@ function abrirVaciado(x, D) {
     return { tipo: 'vaciar', ref: x.c.id, m: 'POST', p: `/api/cargas/${x.c.id}/vaciar`, b: { t, resp: larga(t) ? val('#f-resp') : '' }, txt: `Tina ${x.n} vaciada` };
   });
 }
+// Un vaciado marcado por error (Calidad): la tina vuelve a maduración con su base, su lote y todas sus tomas
+function abrirDeshacer(x) {
+  const c = x.ultima, u = c.tomas[c.tomas.length - 1];
+  ventana(`<h2>Deshacer el vaciado de la tina ${x.n}</h2><p class="muted" style="margin:-8px 0 14px">${esc(c.base)} · lote ${esc(c.lote)} · cargada ${esc(cuando(c.inicio))}${u ? ` · última toma ${fT(u.temp)} a las ${hm(u.t)}` : ''}</p>
+    <div class="t-aviso quieto">${ICO.alert}<span>${esc(c.fin_por)} la marcó como vaciada (${esc(cuando(c.fin))}). La tina vuelve a <b>En maduración</b>, con todas sus tomas, y se puede seguir cargando la temperatura.</span></div>
+    ${cTexto('f-motivo', 'Motivo de la corrección', '', 'data-foco placeholder="Por ejemplo, se marcó la tina equivocada"')}<p class="ayuda">Queda guardado quién lo corrigió y por qué.</p>${cPie('Deshacer vaciado')}`, null, (val, err) => {
+    if (!val('#f-motivo')) return err('Escribí el motivo de la corrección.', '#f-motivo');
+    return { tipo: 'deshacer', ref: c.id, m: 'PUT', p: `/api/cargas/${c.id}/deshacer-vaciado`, b: { motivo: val('#f-motivo') }, que: [`Vaciado del ${fh(c.fin)}, registrado por ${c.fin_por}, anulado`], txt: `Tina ${x.n} otra vez en maduración` };
+  });
+}
 function abrirFuera(x) {
   ventana(`<h2>Tina ${x.n} fuera de uso</h2>${cTexto('f-mot', 'Motivo (opcional)', '', 'placeholder="Por ejemplo, mantenimiento"')}${cPie('Marcar fuera de uso')}`, null,
     (val) => ({ tipo: 'uso', ref: x.n, m: 'PUT', p: '/api/tinas/' + x.n, b: { fuera: true, motivo: val('#f-mot') }, txt: `Tina ${x.n} fuera de uso` }));
@@ -668,9 +681,10 @@ async function vistaLimpieza(el, sigue) {
 const verifCelda = (v) => v ? `<span class="t-ver" title="${esc(fh(v.at))}">${ICO.shield}${esc(v.por)}</span>` : '<span class="t-et avi">Pendiente</span>';
 const nota = (x) => x.cambios?.length ? `<div class="t-corr">${x.cambios.map(c => `Corregido el ${esc(fh(c.at))} por ${esc(c.por)} (${esc(c.motivo)}): ${esc(c.que.join('; '))}`).join('<br>')}</div>` : '';
 const bCorr = (tipo, id, t = 'Corregir') => puedeCorregir() ? `<button type="button" class="btn-link small" data-corr="${tipo}" data-id="${esc(id)}">${t}</button>` : '';
+const okLimp = (l) => l.anulada ? '<span class="tag">Anulada</span>' : mark(l.ok, 'OK', 'Desvío');
 const detLimp = (l) => [l.obs, l.verif?.acc && 'Acción correctiva: ' + l.verif.acc].filter(Boolean).join('. ');
 function tablaLimp(ls) {
-  return ls.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Tina</th><th>Resultado</th><th>Registró</th><th>Verificó</th>${ls.some(l => detLimp(l) || l.cambios.length) ? '<th>Detalle</th>' : ''}${puedeCorregir() ? '<th></th>' : ''}</tr></thead><tbody>${ls.map(l => `<tr><td class="t-nw">${dm(l.t)} ${hm(l.t)}</td><td><b>${esc(l.tina)}</b></td><td>${mark(l.ok, 'OK', 'Desvío')}</td><td class="t-per">${esc(l.registro)}</td><td class="t-per">${verifCelda(l.verif)}</td>${ls.some(k => detLimp(k) || k.cambios.length) ? `<td><span class="t-una" title="${esc([detLimp(l), corrTxt(l)].filter(Boolean).join('. '))}">${esc([detLimp(l), corrTxt(l)].filter(Boolean).join('. ')) || '—'}</span></td>` : ''}${puedeCorregir() ? `<td>${bCorr('limpieza', l.id)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="vacio"><span class="grande">Todavía no hay limpiezas</span>Las que se registren aparecen acá.</div>';
+  return ls.length ? `<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Tina</th><th>Resultado</th><th>Registró</th><th>Verificó</th>${ls.some(l => detLimp(l) || l.cambios.length) ? '<th>Detalle</th>' : ''}${puedeCorregir() ? '<th></th>' : ''}</tr></thead><tbody>${ls.map(l => `<tr><td class="t-nw">${dm(l.t)} ${hm(l.t)}</td><td><b>${esc(l.tina)}</b></td><td>${okLimp(l)}</td><td class="t-per">${esc(l.registro)}</td><td class="t-per">${l.anulada ? '—' : verifCelda(l.verif)}</td>${ls.some(k => detLimp(k) || k.cambios.length) ? `<td><span class="t-una" title="${esc([detLimp(l), corrTxt(l)].filter(Boolean).join('. '))}">${esc([detLimp(l), corrTxt(l)].filter(Boolean).join('. ')) || '—'}</span></td>` : ''}${puedeCorregir() ? `<td>${l.anulada ? '' : bCorr('limpieza', l.id)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="vacio"><span class="grande">Todavía no hay limpiezas</span>Las que se registren aparecen acá.</div>';
 }
 
 // ---------------------------------------------------------------------------
@@ -706,11 +720,11 @@ function conectarCorregir(el, D) {
 function abrirCorreccion(tipo, x, c) {
   const campos = tipo === 'toma' ? `<h2>Corregir toma de la tina ${esc(x.tina)}</h2>${cTemp(String(x.temp).replace('.', ','))}${cHora('f-t', 'Hora de la toma', x.t)}`
     : tipo === 'carga' ? `<h2>Corregir carga de la tina ${esc(x.tina)}</h2><div class="t-2">${cTexto('f-base', 'Base', x.base)}${cTexto('f-lote', 'Lote', x.lote)}</div><div class="t-2">${cHora('f-ini', 'Llenado', x.inicio)}${x.fin ? cHora('f-fin', 'Vaciado', x.fin) : ''}</div>`
-      : `<h2>Corregir limpieza</h2><div class="t-2">${cTexto('f-tina', 'Tina', x.tina, 'inputmode="numeric" maxlength="2"')}${cHora('f-t', 'Fecha y hora', x.t)}</div><div class="campo"><span class="lbl">Resultado</span><div class="t-okx"><button type="button" data-ok="1" class="ok ${x.ok ? 'on' : ''}">${ICO.check}OK</button><button type="button" data-ok="0" class="mal ${x.ok ? '' : 'on'}">${ICO.x}Hay un desvío</button></div></div><div class="campo" id="f-obs-c" ${x.ok ? 'hidden' : ''}><label for="f-obs">Detalle del desvío</label><textarea id="f-obs" rows="2">${esc(x.obs)}</textarea></div>`;
+      : `<h2>Corregir limpieza</h2><div class="t-2">${cTexto('f-tina', 'Tina', x.tina, 'inputmode="numeric" maxlength="2"')}${cHora('f-t', 'Fecha y hora', x.t)}</div><div class="campo"><span class="lbl">Resultado</span><div class="t-okx"><button type="button" data-ok="1" class="ok ${x.ok ? 'on' : ''}">${ICO.check}OK</button><button type="button" data-ok="0" class="mal ${x.ok ? '' : 'on'}">${ICO.x}Hay un desvío</button><button type="button" data-ok="no" class="nada">No se hizo</button></div></div><p class="ayuda" id="f-anula" hidden>La limpieza queda anulada y la tina vuelve a figurar sin limpiar. El registro no se borra: se ve como “Anulada”.</p><div class="campo" id="f-obs-c" ${x.ok ? 'hidden' : ''}><label for="f-obs">Detalle del desvío</label><textarea id="f-obs" rows="2">${esc(x.obs)}</textarea></div>`;
   let ok = x.ok;
-  ventana(`${campos}${cTexto('f-motivo', 'Motivo de la corrección')}<p class="ayuda">Queda guardado qué cambió, quién lo cambió y por qué.${tipo === 'carga' ? '' : ' El registro vuelve a verificación.'}</p>${cPie('Guardar corrección')}`, (el) => {
+  ventana(`${campos}${cTexto('f-motivo', 'Motivo de la corrección')}<p class="ayuda">Queda guardado qué cambió, quién lo cambió y por qué.${tipo === 'carga' ? '' : '<span id="f-vuelve"> El registro vuelve a verificación.</span>'}</p>${cPie('Guardar corrección')}`, (el) => {
     if (tipo === 'toma') conectarTemp(el, x);
-    $$('[data-ok]', el).forEach(b => b.onclick = () => { ok = b.dataset.ok === '1'; $$('[data-ok]', el).forEach(k => k.classList.toggle('on', k === b)); $('#f-obs-c', el).hidden = ok; });
+    $$('[data-ok]', el).forEach(b => b.onclick = () => { ok = b.dataset.ok === 'no' ? null : b.dataset.ok === '1'; $$('[data-ok]', el).forEach(k => k.classList.toggle('on', k === b)); $('#f-obs-c', el).hidden = ok !== false; $('#f-anula', el).hidden = ok !== null; $('#f-vuelve', el).hidden = ok === null; });
   }, (val, err) => {
     const h = (id, t) => val(id) === aCampo(t) ? t : deCampo(val(id)), que = [], ver = (n, a, b, f = (v) => v) => { if (a !== b) que.push(`${n}: ${a === '' || a == null ? 'vacío' : f(a)} pasó a ${b === '' || b == null ? 'vacío' : f(b)}`); }; let b;
     if (tipo === 'toma') {
@@ -724,6 +738,9 @@ function abrirCorreccion(tipo, x, c) {
       if (t1 && minuto(b.inicio) > minuto(t1.t)) return err(`El llenado no puede ser posterior a la primera toma (${fh(t1.t)}).`, '#f-ini');
       if (x.fin && (!b.fin || b.fin > FUT() || b.fin < b.inicio || (t2 && minuto(b.fin) < minuto(t2.t)))) return err('Revisá la hora de vaciado: tiene que ser posterior a la última toma.', '#f-fin');
       ver('Base', x.base, b.base); ver('Lote', x.lote, b.lote); ver('Llenado', x.inicio, b.inicio, fh); if (x.fin) ver('Vaciado', x.fin, b.fin, fh);
+    } else if (ok === null) {
+      if (!val('#f-motivo')) return err('Escribí el motivo de la corrección.', '#f-motivo');
+      return { tipo: 'anular', ref: x.id, m: 'PUT', p: `/api/limpiezas/${x.id}/anular`, b: { motivo: val('#f-motivo') }, que: ['Limpieza anulada: no se hizo'], txt: `Limpieza de la tina ${x.tina} anulada` };
     } else {
       b = { tina: val('#f-tina').padStart(2, '0'), t: h('#f-t', x.t), ok, obs: ok ? '' : val('#f-obs') };
       if (!ORDEN.includes(b.tina)) return err('Esa tina no existe.', '#f-tina'); if (!b.t || b.t > FUT()) return err('Revisá la fecha y hora.', '#f-t'); if (!ok && !b.obs) return err('Detallá el desvío.', '#f-obs');
@@ -759,7 +776,7 @@ async function vistaHistorial(el, sigue) {
   const pintar = el._pintar = () => {
     const q = sinTilde(F.q), v = (...xs) => !q || q.split(/\s+/).every(p => sinTilde(xs.join(' ')).includes(p));
     $$('[data-ver]', el).forEach(b => b.classList.toggle('activo', b.dataset.ver === F.ver)); $('#h-mal-t').textContent = F.ver === 'cargas' ? 'Solo fuera de límite o más de 24 horas' : 'Solo con desvío';
-    cs = D.cargas.filter(c => v('tina', c.tina, c.base, c.lote, c.registro, c.fin_por, ...c.tomas.map(t => t.registro)) && (!F.mal || c.tomas.some(t => t.fuera) || estado(c).larga)); ls = D.limpiezas.filter(l => v('tina', l.tina, l.registro, l.obs) && (!F.mal || !l.ok));
+    cs = D.cargas.filter(c => v('tina', c.tina, c.base, c.lote, c.registro, c.fin_por, ...c.tomas.map(t => t.registro)) && (!F.mal || c.tomas.some(t => t.fuera) || estado(c).larga)); ls = D.limpiezas.filter(l => v('tina', l.tina, l.registro, l.obs) && (!F.mal || (!l.ok && !l.anulada)));
     const res = $('#h-res');
     if (F.ver === 'limpiezas') { res.innerHTML = ls.length ? tablaLimp(ls.slice(0, 400)) : '<div class="vacio"><span class="grande">No hay limpiezas con esos filtros</span>Probá con otras fechas o borrá la búsqueda.</div>'; conectarCorregir(res, D); return; }
     res.innerHTML = cs.length ? `<p class="t-cuenta">${plu(cs.length, 'carga', 'cargas')}${D.hay_mas ? ' (hay más: acortá las fechas)' : ''}, ${cs.filter(c => c.tomas.some(t => t.fuera)).length} con temperaturas fuera de límite</p>${cs.slice(0, 200).map(c => { const e = estado(c), mal = c.tomas.some(t => t.fuera), ts = c.tomas.map(t => t.temp), pend = c.tomas.some(t => !t.verif);
@@ -782,7 +799,7 @@ function csvTomas(cs) {
   bajarCSV(`temperatura-tinas-${hoy()}.csv`, [['Fecha', 'Hora', 'Tina', 'Base', 'Lote', 'Temperatura °C', 'Fuera de límite', 'Registró', 'Responsable informado', 'Acción / observación', 'Verificó', 'Acción correctiva', 'Llenado', 'Vaciado', 'Horas en la tina', 'Correcciones'],
     ...cs.slice().reverse().flatMap(c => c.tomas.map(t => [dma(t.t), hm(t.t), c.tina, c.base, c.lote, String(t.temp).replace('.', ','), t.fuera ? 'Sí' : 'No', t.registro, t.resp, t.acc, t.verif ? t.verif.por : 'Pendiente', t.verif?.acc, fh(c.inicio), c.fin ? fh(c.fin) : 'En maduración', c.fin ? ((c.fin - c.inicio) / H).toFixed(1).replace('.', ',') : '', [corrTxt(t), corrTxt(c)].filter(Boolean).join(' | ')]))]);
 }
-function csvLimp(ls) { bajarCSV(`limpieza-tinas-${hoy()}.csv`, [['Fecha', 'Hora', 'Tina', 'Resultado', 'Detalle del desvío', 'Registró', 'Verificó', 'Acción correctiva', 'Correcciones'], ...ls.slice().reverse().map(l => [dma(l.t), hm(l.t), l.tina, l.ok ? 'OK' : 'Desvío', l.obs, l.registro, l.verif ? l.verif.por : 'Pendiente', l.verif?.acc, corrTxt(l)])]); }
+function csvLimp(ls) { bajarCSV(`limpieza-tinas-${hoy()}.csv`, [['Fecha', 'Hora', 'Tina', 'Resultado', 'Detalle del desvío', 'Registró', 'Verificó', 'Acción correctiva', 'Correcciones'], ...ls.slice().reverse().map(l => [dma(l.t), hm(l.t), l.tina, l.anulada ? 'Anulada' : l.ok ? 'OK' : 'Desvío', l.obs, l.registro, l.anulada ? '' : l.verif ? l.verif.por : 'Pendiente', l.verif?.acc, corrTxt(l)])]); }
 
 // ---------------------------------------------------------------------------
 //  INFORME para auditoría (pantalla y PDF salen del mismo armado)
@@ -802,9 +819,9 @@ function armarInforme(D, F) {
     n += g.length; pend += ts.filter(t => !t.verif).length; cifras.push([ts.length, 'Tomas'], [new Set(g.map(x => x.c.tina)).size, 'Tinas'], [mal, 'Fuera de límite', mal > 0], [largas, 'Más de 24 horas', largas > 0]);
   }
   if (F.que.includes('L')) {
-    const ls = D.limpiezas.filter(l => en(l.t) && sel(l.tina)).sort((a, b) => a.t - b.t), mal = ls.filter(l => !l.ok).length;
-    secs.push({ titulo: `Limpieza de tinas (${REG_LIMPIEZA})`, cols: [...f1, 'Hora', 'Tina', 'Resultado', 'Registró', 'Verificación de Calidad', 'Desvío y acción correctiva'], vacio: 'Sin limpiezas registradas en este período.', filas: ls.map(l => ({ mal: !l.ok, c: [...f0(l.t), hm(l.t), l.tina, l.ok ? 'OK' : 'Desvío', l.registro, ver(l), [detLimp(l), corrTxt(l)].filter(Boolean).join('. ')] })) });
-    n += ls.length; pend += ls.filter(l => !l.verif).length; cifras.push([ls.length, 'Limpiezas'], [mal, 'Con desvío', mal > 0]);
+    const ls = D.limpiezas.filter(l => en(l.t) && sel(l.tina)).sort((a, b) => a.t - b.t), va = ls.filter(l => !l.anulada), mal = va.filter(l => !l.ok).length;   // las anuladas se listan, pero no se cuentan
+    secs.push({ titulo: `Limpieza de tinas (${REG_LIMPIEZA})`, cols: [...f1, 'Hora', 'Tina', 'Resultado', 'Registró', 'Verificación de Calidad', 'Desvío y acción correctiva'], vacio: 'Sin limpiezas registradas en este período.', filas: ls.map(l => ({ mal: !l.ok && !l.anulada, c: [...f0(l.t), hm(l.t), l.tina, l.anulada ? 'Anulada' : l.ok ? 'OK' : 'Desvío', l.registro, l.anulada ? '-' : ver(l), [detLimp(l), corrTxt(l)].filter(Boolean).join('. ')] })) });
+    n += ls.length; pend += va.filter(l => !l.verif).length; cifras.push([va.length, 'Limpiezas'], [mal, 'Con desvío', mal > 0]);
   }
   cifras.push([pend, 'Sin verificar']);
   return { n, secs, cifras, emitido: fh(ahora), titulo: { T: 'Informe de temperatura de tinas', L: 'Informe de limpieza de tinas', TL: 'Informe de temperatura y limpieza de tinas' }[F.que], doc: 'Planta Helados' + (F.que.includes('T') ? ` · Límites ${LIM.min} °C a ${LIM.max} °C · Máximo ${LIM.horas} horas en la tina` : ''),
@@ -819,7 +836,7 @@ async function vistaInforme(el, sigue) {
       <div class="seg">${[['TL', 'Todo'], ['T', 'Temperaturas'], ['L', 'Limpieza']].map(([k, t]) => `<button type="button" data-que="${k}" class="${F.que === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="t-botones chicos" role="group" aria-label="Tinas del informe">${ORDEN.slice().sort().map(n => `<button type="button" data-tina="${n}" class="${F.tinas.includes(n) ? 'on' : ''}" aria-pressed="${F.tinas.includes(n)}">${n}</button>`).join('')}</div></div>
     <article class="panel t-hoja"><header><h2>${esc(I.titulo)}</h2><p>${esc(I.doc)}</p></header><dl>${I.datos.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><div class="t-cifras">${I.cifras.map(([v, t, m]) => `<div class="${m ? 'mal' : ''}"><b>${v}</b>${t}</div>`).join('')}</div>
-      ${I.secs.map(s => { if (quedan <= 0) return ''; const fs = s.filas.slice(0, quedan); quedan -= fs.length + 1; return `<section><h3>${esc(s.titulo)}</h3>${s.sub ? `<p class="${s.mal ? 't-mal' : ''}">${esc(s.sub)}</p>` : ''}${fs.length ? `<div class="tabla-wrap"><table><thead><tr>${s.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${fs.map(r => `<tr>${r.c.map((v, i) => `<td class="${['Fecha', 'Hora', 'Temperatura'].includes(s.cols[i]) ? 't-nw' : ''}">${s.cols[i] === 'Resultado' ? mark(!r.mal, 'OK', v) : v === 'Pendiente' ? '<span class="t-et avi">Pendiente</span>' : s.cols[i] === 'Temperatura' ? `<b class="${r.mal ? 't-mal' : ''}">${v}</b>` : esc(v) || '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="t-nota">${s.vacio}</p>`}</section>`; }).join('')}${quedan <= 0 ? '<p class="t-nota">En pantalla se ve una parte. El PDF trae todos los registros del período.</p>' : ''}${D.hay_mas ? '<p class="t-mal">El período tiene demasiados registros: acortá las fechas para que entren todos.</p>' : ''}</article>`;
+      ${I.secs.map(s => { if (quedan <= 0) return ''; const fs = s.filas.slice(0, quedan); quedan -= fs.length + 1; return `<section><h3>${esc(s.titulo)}</h3>${s.sub ? `<p class="${s.mal ? 't-mal' : ''}">${esc(s.sub)}</p>` : ''}${fs.length ? `<div class="tabla-wrap"><table><thead><tr>${s.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${fs.map(r => `<tr>${r.c.map((v, i) => `<td class="${['Fecha', 'Hora', 'Temperatura'].includes(s.cols[i]) ? 't-nw' : ''}">${v === 'Anulada' ? '<span class="tag">Anulada</span>' : s.cols[i] === 'Resultado' ? mark(!r.mal, 'OK', v) : v === 'Pendiente' ? '<span class="t-et avi">Pendiente</span>' : s.cols[i] === 'Temperatura' ? `<b class="${r.mal ? 't-mal' : ''}">${v}</b>` : esc(v) || '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="t-nota">${s.vacio}</p>`}</section>`; }).join('')}${quedan <= 0 ? '<p class="t-nota">En pantalla se ve una parte. El PDF trae todos los registros del período.</p>' : ''}${D.hay_mas ? '<p class="t-mal">El período tiene demasiados registros: acortá las fechas para que entren todos.</p>' : ''}</article>`;
   const fechas = (d, h) => { if (d > h) return toast('La fecha “Desde” es posterior a “Hasta”', true); F.desde = d; F.hasta = h; router(); };
   $$('[data-per]', el).forEach(b => b.onclick = () => fechas(PER[b.dataset.per][1], PER[b.dataset.per][2]));
   ['#i-d', '#i-h'].forEach(s => $(s).onchange = () => { if ($('#i-d').value && $('#i-h').value) fechas($('#i-d').value, $('#i-h').value); });
@@ -882,6 +899,8 @@ async function vistaGuia(el) {
     <div class="panel panel-pad guia-txt"><h2 style="margin-bottom:10px">Calidad</h2>
       <p><b>Verificar.</b> Calidad revisa las tomas y las limpiezas. Si hubo un desvío, anota la acción correctiva.</p>
       <p><b>Corregir.</b> Lo hace Calidad. Queda guardado qué cambió, quién y por qué, y el registro vuelve a verificación.</p>
+      <p><b>Vaciado por error.</b> Si se marcó vacía una tina que seguía llena, Calidad toca “Deshacer vaciado” en la tarjeta de esa tina: vuelve a maduración con todas sus tomas. Se puede mientras no se la haya limpiado ni vuelto a cargar.</p>
+      <p><b>Limpieza por error.</b> En Limpieza, Calidad toca “Corregir” y cambia la tina, la hora o el resultado. Si no se hizo, elige “No se hizo” y queda anulada.</p>
       <p><b>Historial.</b> Todas las cargas y limpiezas, con búsqueda y descarga a Excel.</p>
       <p><b>Informe.</b> Arma el PDF para una auditoría, por fechas y por tina.</p>
       <p><b>Quién hizo cada cosa</b> sale del usuario con el que se ingresó: no hace falta escribir el nombre.</p></div></div>`;
